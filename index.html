@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>都市熱島模擬｜種樹降溫實驗室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:#111827;color:#e5e7eb}
+header{padding:18px 16px 6px;max-width:1100px;margin:auto}h1{margin:0;font-size:1.7rem}.sub{color:#9ca3af;line-height:1.6}
+main{max-width:1100px;margin:auto;padding:12px 16px 24px;display:grid;gap:14px}
+.card{background:#1f2937;border:1px solid #374151;border-radius:14px;padding:14px}
+.controls{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+button{background:#374151;color:#fff;border:1px solid #4b5563;border-radius:9px;padding:9px 12px;font-size:.98rem;cursor:pointer}
+button.on{background:#047857;border-color:#34d399}button:active{transform:scale(.97)}
+label{color:#d1d5db}input[type=range]{accent-color:#34d399;min-width:150px}
+canvas{width:100%;height:auto;display:block;border-radius:10px;touch-action:none;background:#030712}
+.grid{display:grid;grid-template-columns:1fr;gap:14px}@media(min-width:860px){.grid{grid-template-columns:1.35fr 1fr}}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}
+.stat{background:#111827;border-radius:10px;padding:10px}.stat b{display:block;font-size:1.3rem;color:#6ee7b7}.stat span{color:#9ca3af;font-size:.85rem}
+.legend{color:#9ca3af;font-size:.92rem;line-height:1.7}.note{color:#fbbf24;line-height:1.6}
+footer{max-width:1100px;margin:auto;padding:0 16px 30px;color:#9ca3af;font-size:.88rem;line-height:1.7}
+h2{margin:.2em 0 .6em;font-size:1.1rem}.bar{height:14px;border-radius:7px;background:linear-gradient(90deg,#2563eb,#22d3ee,#4ade80,#facc15,#f97316,#dc2626)}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+</style></head><body>
+<header><h1>🌡️ 都市熱島模擬</h1>
+<p class="sub">一座 24×24 格的模擬城市：柏油與混凝土白天吸熱、夜晚放熱，公園、水體與樹蔭則降溫。用畫筆把停車場改成公園、沿街道種樹，看溫度場如何經<b>熱擴散</b>重新分布，熱島強度降多少。</p></header>
+<main>
+<section class="card"><h2>情境預設（示意）</h2><div class="controls">
+<button id="btnCement">🏙️ 水泥叢林</button>
+<button id="btnMixed" class="on">🌆 混合城市</button>
+<button id="btnGreen">🌳 綠色城市</button>
+<button id="btnRiver">🏞️ 河岸城市</button>
+<button id="btnPlay" class="on">⏸ 暫停</button>
+<label>時間 <input id="rngHour" type="range" min="0" max="24" step="0.25" value="14"> <b id="hourVal">14:00</b></label>
+<label>模擬速度 <input id="rngSpeed" type="range" min="1" max="10" value="3"> <b id="speedVal">3</b>×</label>
+</div></section>
+
+<div class="grid">
+<section class="card"><h2>溫度場（模擬資料）</h2>
+<canvas id="cv" width="720" height="720"></canvas>
+<div class="bar" style="margin-top:10px"></div>
+<p class="legend" style="display:flex;justify-content:space-between"><span>涼 24°C</span><span>溫度色階（約略）</span><span>熱 42°C</span></p>
+<p class="legend">格子圖示代表土地利用；底色是該格模擬溫度。點按／拖曳地圖即可用目前畫筆塗改土地利用。</p></section>
+
+<section style="display:grid;gap:14px;align-content:start">
+<section class="card"><h2>🎨 土地利用畫筆</h2><div class="controls" id="brushes"></div>
+<p class="legend" style="margin-top:10px">
+<span class="sw" style="background:#6b7280"></span>建築：吸熱、夜間放熱<br>
+<span class="sw" style="background:#1f2937;border:1px solid #4b5563"></span>道路／柏油：吸熱最強<br>
+<span class="sw" style="background:#16a34a"></span>公園：蒸散降溫<br>
+<span class="sw" style="background:#0284c7"></span>水體：熱容量大、最涼<br>
+<span class="sw" style="background:#65a30d"></span>樹蔭：遮陰降溫</p>
+<label>筆刷大小 <input id="rngBrush" type="range" min="1" max="3" value="1"> <b id="brushVal">1</b> 格</label>
+</section>
+
+<section class="card"><div class="stats">
+<div class="stat"><b id="stAvg">–</b><span>全市平均溫度 °C</span></div>
+<div class="stat"><b id="stMax">–</b><span>最高溫 °C</span></div>
+<div class="stat"><b id="stIsland">–</b><span>熱島強度 °C（建成區 − 綠地水體）</span></div>
+<div class="stat"><b id="stAmbient">–</b><span>郊區基準溫度 °C（約略）</span></div>
+<div class="stat"><b id="stGreen">–</b><span>綠地＋水體覆蓋率</span></div>
+<div class="stat"><b id="stCool">–</b><span>相對水泥叢林降溫 °C（模型估計）</span></div>
+</div>
+<p class="legend" id="composition"></p></section>
+</section>
+</div>
+
+<section class="card"><h2>實驗建議</h2>
+<p class="legend">1. 載入「水泥叢林」，把時間拉到 14:00–16:00，看熱島強度。<br>
+2. 用「公園／樹蔭」畫筆沿道路種一排樹、把幾個街區改成公園，觀察降溫如何擴散到鄰近建築格（擴散效應）。<br>
+3. 切到午夜 0:00：建築與道路白天蓄的熱慢慢釋放，熱島在夜間往往更明顯。<br>
+4. 載入「綠色城市」對照：同樣日照下，平均溫度與熱島強度差多少？</p>
+<p class="note">⚠️ 模型估計聲明：本頁為教學用簡化模擬——溫度由「土地利用熱源 + 鄰格熱擴散 + 向郊區基準溫度鬆弛」三項計算，參數為示意值，未校準任何真實城市。所有溫度與降溫數字皆為模擬資料／模型估計，不可作為都市規劃或氣候調適決策依據。</p></section>
+</main>
+<footer>免責聲明：本網站為非營利教育／資訊用途的互動示意。都市熱島受風場、濕度、建築幾何、材料反照率等多重因素影響，本模型僅呈現土地利用與熱擴散的基本概念。</footer>
+
+<script>
+"use strict";
+/* ===== Urban heat island grid model ===== */
+var N=24; // grid N x N
+var TYPES={
+  building:{name:"建築",icon:"🏢",dayHeat:0.55,nightHeat:0.30,color:"#6b7280"},
+  road:{name:"道路",icon:"🛣️",dayHeat:0.85,nightHeat:0.22,color:"#374151"},
+  park:{name:"公園",icon:"🌳",dayHeat:-0.75,nightHeat:-0.18,color:"#16a34a"},
+  water:{name:"水體",icon:"💧",dayHeat:-1.15,nightHeat:-0.05,color:"#0284c7"},
+  tree:{name:"樹蔭",icon:"🌲",dayHeat:-0.55,nightHeat:-0.12,color:"#65a30d"}
+};
+var DIFFUSION=0.16;   // neighbour mixing coefficient per step
+var RELAX=0.045;      // relaxation toward ambient per step
+var state={
+  grid:[],temp:[],hour:14,playing:true,speedMul:3,
+  brush:"park",brushSize:1,preset:"mixed",steps:0
+};
+function ambientTemp(hour){
+  // rural baseline: min ~05:00, max ~15:00 (約略日週期)
+  return 29+4.2*Math.sin((hour-9)/24*Math.PI*2);
+}
+function solarFactor(hour){
+  if(hour<=6||hour>=18)return 0;
+  return Math.sin(Math.PI*(hour-6)/12); // peak at noon
+}
+function heatSource(type,hour){
+  var t=TYPES[type];if(!t)return 0;
+  var s=solarFactor(hour);
+  // daytime: solar-driven; night: stored-heat release (building/road stay warm)
+  return t.dayHeat*s + t.nightHeat*(1-s);
+}
+function mulberry32(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function makePreset(name){
+  var rnd=mulberry32(name==="cement"?11:name==="green"?22:name==="river"?33:44);
+  var g=[];
+  for(var y=0;y<N;y++)for(var x=0;x<N;x++){
+    var r=rnd(),t;
+    var isRoad=(x%6===5||y%6===5);
+    if(name==="cement"){t=isRoad?"road":(r<0.86?"building":(r<0.93?"road":"tree"));}
+    else if(name==="green"){
+      if(isRoad)t=r<0.55?"tree":"road";
+      else t=r<0.34?"park":r<0.55?"tree":r<0.63?"water":"building";
+    }else if(name==="river"){
+      if(Math.abs(x-y)<2||x===3)t="water";
+      else if(isRoad)t="road";
+      else t=r<0.55?"building":r<0.75?"park":r<0.9?"tree":"building";
+    }else{ // mixed
+      if(isRoad)t="road";
+      else t=r<0.58?"building":r<0.72?"park":r<0.85?"tree":r<0.90?"water":"building";
+    }
+    g.push(t);
+  }
+  return g;
+}
+function setPreset(name){
+  state.preset=name;
+  state.grid=makePreset(name);
+  var amb=ambientTemp(state.hour);
+  state.temp=state.grid.map(function(t){return amb+heatSource(t,state.hour)*2.2;});
+  state.steps=0;
+  // warm up so the field is near equilibrium for display
+  for(var i=0;i<40;i++)step(0.5);
+  return name;
+}
+function idx(x,y){return y*N+x;}
+function inGrid(x,y){return x>=0&&x<N&&y>=0&&y<N;}
+function paint(x,y,type,size){
+  type=type||state.brush;size=size||state.brushSize;
+  if(!TYPES[type])return 0;
+  var r=Math.floor(size/2),count=0;
+  for(var dy=-r;dy<=r;dy++)for(var dx=-r;dx<=r;dx++){
+    var px=x+dx,py=y+dy;
+    if(inGrid(px,py)){state.grid[idx(px,py)]=type;count++;}
+  }
+  return count;
+}
+function diffuse(temp,coef){
+  // pure diffusion step (no sources): returns new array; conserves mean approx (Neumann edges)
+  var out=new Array(N*N);
+  for(var y=0;y<N;y++)for(var x=0;x<N;x++){
+    var i=idx(x,y),sum=0,cnt=0;
+    var nb=[[x-1,y],[x+1,y],[x,y-1],[x,y+1]];
+    for(var k=0;k<4;k++){var nx=nb[k][0],ny=nb[k][1];if(inGrid(nx,ny)){sum+=temp[idx(nx,ny)];cnt++;}}
+    var avg=cnt?sum/cnt:temp[i];
+    out[i]=temp[i]+coef*(avg-temp[i]);
+  }
+  return out;
+}
+function step(dt){
+  dt=(dt==null?0.5:dt);
+  var amb=ambientTemp(state.hour);
+  var diffused=diffuse(state.temp,Math.min(0.45,DIFFUSION*dt*2));
+  var out=new Array(N*N);
+  for(var i=0;i<N*N;i++){
+    var src=heatSource(state.grid[i],state.hour)*dt;
+    var relax=RELAX*dt*2*(amb-diffused[i]);
+    out[i]=diffused[i]+src+relax;
+  }
+  state.temp=out;state.steps++;
+}
+function avgTemp(){var s=0;for(var i=0;i<state.temp.length;i++)s+=state.temp[i];return s/state.temp.length;}
+function maxTemp(){return Math.max.apply(null,state.temp);}
+function minTemp(){return Math.min.apply(null,state.temp);}
+function countTypes(){
+  var c={building:0,road:0,park:0,water:0,tree:0};
+  state.grid.forEach(function(t){if(c[t]!=null)c[t]++;});
+  return c;
+}
+function greenFraction(){var c=countTypes();return (c.park+c.water+c.tree)/(N*N);}
+function heatIslandIntensity(){
+  var builtSum=0,builtN=0,greenSum=0,greenN=0;
+  for(var i=0;i<N*N;i++){
+    var t=state.grid[i];
+    if(t==="building"||t==="road"){builtSum+=state.temp[i];builtN++;}
+    else{greenSum+=state.temp[i];greenN++;}
+  }
+  if(!builtN||!greenN)return 0;
+  return builtSum/builtN-greenSum/greenN;
+}
+/* Cooling vs an all-cement reference, estimated from land-use mix (模型估計).
+   Reference mix ≈ cement preset green fraction 0.07. */
+function coolingEstimate(){
+  var c=countTypes(),total=N*N;
+  var score=(c.park*1.0+c.water*1.5+c.tree*0.7)/total;      // weighted green score
+  var refScore=0.05;                                          // cement reference approx
+  var solar=0.35+0.65*solarFactor(state.hour);
+  return Math.max(0,(score-refScore))*7.5*solar;
+}
+function setHour(h){state.hour=((h%24)+24)%24;return state.hour;}
+
+/* ===== rendering ===== */
+function ctxOf(id){var c=document.getElementById(id);if(!c||!c.getContext)return null;try{return c.getContext("2d");}catch(e){return null;}}
+function tempColor(t){
+  // 24C blue -> 42C red
+  var stops=[[24,[37,99,235]],[28,[34,211,238]],[31,[74,222,128]],[34,[250,204,21]],[37,[249,115,22]],[42,[220,38,38]]];
+  t=Math.max(24,Math.min(42,t));
+  for(var i=1;i<stops.length;i++){
+    if(t<=stops[i][0]){
+      var a=stops[i-1],b=stops[i],f=(t-a[0])/(b[0]-a[0]);
+      var c=a[1].map(function(v,k){return Math.round(v+(b[1][k]-v)*f);});
+      return "rgb("+c[0]+","+c[1]+","+c[2]+")";
+    }
+  }
+  return "rgb(220,38,38)";
+}
+function draw(){
+  var cv=document.getElementById("cv"),g=ctxOf("cv");if(!g||!cv)return;
+  var W=cv.width,cell=W/N;
+  for(var y=0;y<N;y++)for(var x=0;x<N;x++){
+    var i=idx(x,y);
+    g.fillStyle=tempColor(state.temp[i]);
+    g.fillRect(x*cell,y*cell,cell,cell);
+    g.fillStyle="rgba(0,0,0,0.35)";
+    g.fillRect(x*cell,y*cell+cell-5,cell,5);
+    g.fillStyle=TYPES[state.grid[i]].color;
+    g.fillRect(x*cell+2,y*cell+cell-4,cell-4,3);
+  }
+  // icons sparse (every cell, small)
+  g.font=Math.floor(cell*0.62)+"px system-ui";g.textAlign="center";g.textBaseline="middle";
+  for(var y2=0;y2<N;y2++)for(var x2=0;x2<N;x2++){
+    g.fillText(TYPES[state.grid[idx(x2,y2)]].icon,(x2+0.5)*cell,(y2+0.44)*cell);
+  }
+}
+function fmt(id,v){var e=document.getElementById(id);if(e)e.textContent=v;}
+function hourLabel(h){var hh=Math.floor(h),mm=Math.round((h-hh)*60);if(mm===60){hh=(hh+1)%24;mm=0;}return (hh<10?"0":"")+hh+":"+(mm<10?"0":"")+mm;}
+function refresh(){
+  draw();
+  fmt("stAvg",avgTemp().toFixed(1));
+  fmt("stMax",maxTemp().toFixed(1));
+  fmt("stIsland",heatIslandIntensity().toFixed(2));
+  fmt("stAmbient",ambientTemp(state.hour).toFixed(1));
+  fmt("stGreen",(greenFraction()*100).toFixed(0)+"%");
+  fmt("stCool","−"+coolingEstimate().toFixed(2));
+  fmt("hourVal",hourLabel(state.hour));
+  var c=countTypes(),names={building:"建築",road:"道路",park:"公園",water:"水體",tree:"樹蔭"};
+  fmt("composition","土地利用組成（示意）：" + Object.keys(names).map(function(k){
+    return names[k]+" "+(c[k]/(N*N)*100).toFixed(0)+"%";}).join(" · "));
+}
+
+/* ===== UI ===== */
+function $(id){return document.getElementById(id);}
+function markPreset(name){
+  var map={cement:"btnCement",mixed:"btnMixed",green:"btnGreen",river:"btnRiver"};
+  Object.keys(map).forEach(function(k){$(map[k]).className=k===name?"on":"";});
+}
+function bind(){
+  [["btnCement","cement"],["btnMixed","mixed"],["btnGreen","green"],["btnRiver","river"]].forEach(function(p){
+    $(p[0]).onclick=function(){setPreset(p[1]);markPreset(p[1]);refresh();};
+  });
+  $("btnPlay").onclick=function(){state.playing=!state.playing;this.textContent=state.playing?"⏸ 暫停":"▶ 播放";this.className=state.playing?"on":"";};
+  $("rngHour").oninput=function(){setHour(+this.value);refresh();};
+  $("rngSpeed").oninput=function(){fmt("speedVal",this.value);state.speedMul=+this.value;};
+  $("rngBrush").oninput=function(){fmt("brushVal",this.value);state.brushSize=+this.value;};
+  var holder=$("brushes");
+  Object.keys(TYPES).forEach(function(k){
+    var b=document.createElement("button");
+    b.textContent=TYPES[k].icon+" "+TYPES[k].name;
+    b.id="brush-"+k;
+    if(k===state.brush)b.className="on";
+    b.onclick=function(){
+      state.brush=k;
+      Object.keys(TYPES).forEach(function(k2){var e=$("brush-"+k2);if(e)e.className=k2===k?"on":"";});
+    };
+    holder.appendChild(b);
+  });
+  var cv=$("cv"),painting=false;
+  function paintEvent(e){
+    var rect=cv.getBoundingClientRect?cv.getBoundingClientRect():{left:0,top:0,width:cv.width,height:cv.height};
+    var cx=(e.touches?e.touches[0].clientX:e.clientX),cy=(e.touches?e.touches[0].clientY:e.clientY);
+    var x=Math.floor((cx-rect.left)/rect.width*N),y=Math.floor((cy-rect.top)/rect.height*N);
+    if(inGrid(x,y)){paint(x,y);refresh();}
+  }
+  cv.addEventListener("mousedown",function(e){painting=true;paintEvent(e);});
+  cv.addEventListener("mousemove",function(e){if(painting)paintEvent(e);});
+  cv.addEventListener("mouseup",function(){painting=false;});
+  cv.addEventListener("touchstart",function(e){painting=true;paintEvent(e);if(e.preventDefault)e.preventDefault();},{passive:false});
+  cv.addEventListener("touchmove",function(e){if(painting)paintEvent(e);if(e.preventDefault)e.preventDefault();},{passive:false});
+  cv.addEventListener("touchend",function(){painting=false;});
+}
+setPreset("mixed");bind();refresh();
+
+var lastTs=null;
+function frame(ts){
+  if(lastTs==null)lastTs=ts;
+  var dtReal=Math.min(0.05,(ts-lastTs)/1000);lastTs=ts;
+  if(state.playing){
+    // advance clock slowly + physics steps
+    setHour(state.hour+dtReal*state.speedMul*0.06);
+    var rng=$("rngHour");if(rng)rng.value=state.hour;
+    for(var i=0;i<state.speedMul;i++)step(0.5);
+    refresh();
+  }
+  if(typeof requestAnimationFrame==="function")requestAnimationFrame(frame);
+}
+if(typeof requestAnimationFrame==="function")requestAnimationFrame(frame);
+
+window.__app={state:state,step:step,diffuse:diffuse,paint:paint,setPreset:setPreset,setHour:setHour,
+  avgTemp:avgTemp,maxTemp:maxTemp,minTemp:minTemp,countTypes:countTypes,greenFraction:greenFraction,
+  heatIslandIntensity:heatIslandIntensity,coolingEstimate:coolingEstimate,
+  ambientTemp:ambientTemp,solarFactor:solarFactor,heatSource:heatSource,tempColor:tempColor,
+  constants:{N:N,TYPES:TYPES,DIFFUSION:DIFFUSION}};
+</script></body></html>
